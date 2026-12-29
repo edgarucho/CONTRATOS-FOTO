@@ -488,6 +488,8 @@ function protoNuevo(c){
   return {v:2,tipo:t,horas:{arreglo:'',ceremonia:a24(c.horarioIglesia)||a24(c.horaInicio),recepcion:a24(c.horarioRecepcion)},lugar:'',sinArreglo:false,sinMisa:false,momentos:listaMom(t).filter(m=>m.si).map(m=>({t:m.t,h:''})),sorpresa:c.sorpresas?'si':'',sorpresas:c.sorpresas||'',secreto:false,contacto:{n:'',t:''},personas:[],notas:c.protocolo||'',video:c.tipoVideo||'',canciones:c.canciones||'',elige:false,paso:0};
 }
 const protoDe=c=>c.proto&&c.proto.v===2?clon(c.proto):protoNuevo(c);
+/* Nadie contestó: solo trae lo que ya venía marcado */
+const protoVacio=(p,c)=>{const b=protoNuevo({tipoEvento:c.tipoEvento,horaInicio:c.horaInicio}),k=x=>JSON.stringify([x.horas,x.lugar||'',!!x.sinArreglo,!!x.sinMisa,x.momentos.map(m=>[m.t,m.h||'']),x.sorpresa||'',x.sorpresas||'',x.contacto,x.personas,x.notas||'',x.video||'',x.canciones||'',!!x.elige]);return k(p)===k(b)};
 function lineasDia(p){
   const x=[]; if(!p.sinArreglo&&(p.horas.arreglo||p.lugar))x.push([p.horas.arreglo,'Arreglo'+(p.lugar?' en '+p.lugar:'')]);
   if(!p.sinMisa&&p.horas.ceremonia)x.push([p.horas.ceremonia,'Ceremonia']); if(p.horas.recepcion)x.push([p.horas.recepcion,'Recepción']);
@@ -542,6 +544,7 @@ function cuestionario(raiz,c,{alSalir,alTerminar,wa}){
     else if(d.q==='luego'){guardarPaso();toast('Guardado. Puedes seguir cuando quieras.');return alSalir()}
     else if(d.q==='sig'){
       if(p.paso<4){p.paso++;guardarPaso();return pintar(true)}
+      if(protoVacio(p,c)&&!await preguntar({titulo:'No has contestado nada',texto:'Solo está lo que ya venía marcado. ¿Lo enviamos así?',ok:'Enviar así',no:'Seguir contestando'}))return;
       b.disabled=true;b.textContent='Enviando…';delete p._mus;p.paso=0;
       const ok=await guardar(c.code,{key:'proto',set:camposProto(p,true)});
       LS.del('fg:pd:'+c.code);raiz.onclick=raiz.oninput=null;return alTerminar(ok,p);
@@ -713,7 +716,7 @@ function tProto(c){
   const pedir=`<div class="acts">${botonWa(c,msjProto(c),'Pedirlo por WhatsApp',c.protocoloFilled?'':'wa')}<button class="btn" data-a="ir" data-v="quiz">${IC.edit}${c.protocoloFilled?'Cambiarlo':'Llenarlo yo'}</button></div>`;
   if(!p&&!c.protocoloFilled)return `<section class="panel stack"><h2>Falta el protocolo</h2><p class="mut">Tu cliente contesta 5 preguntas, casi todo con toques. El link lo lleva directo a la primera.</p>${pedir}</section>`;
   const ext=`${k('Sorpresas',p?(p.sorpresa==='si'?p.sorpresas||'Sí hay':p.sorpresa==='no'?'No hay':p.sorpresa==='ns'?'Aún no sabe':''):c.sorpresas)}${p&&p.secreto&&p.sorpresa==='si'?k('Cuidado','El festejado no sabe'):''}${p?k('Contacto',[p.contacto.n,p.contacto.t].filter(Boolean).join(' · ')):''}${p?k('No pueden faltar',p.personas.join(', ')):''}${k('Video',(VIDEOS[p?p.video:c.tipoVideo]||{}).nombre)}${k('Música',p&&p.elige?'Que elija el estudio':(p?p.canciones:c.canciones))}${p?k('Notas',p.notas):''}`;
-  return `${c.protocoloFilled?'':'<p class="note">Tu cliente lo empezó y todavía no lo termina.</p>'}${p?avisosProto(p).map(a=>`<p class="note"><b>${a}</b></p>`).join(''):''}<section class="panel stack"><h2>Orden del día</h2>${p?diaHTML(p):`<dl>${k('Iglesia',c.horarioIglesia)}${k('Recepción',c.horarioRecepcion)}</dl><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(c.protocolo||'No escribió el orden del evento.')}</p>`}</section>${ext?`<section class="panel"><dl>${ext}</dl></section>`:''}<button class="btn full" data-a="copiarDia">${IC.copy}Copiar para mi equipo</button>${pedir}`;
+  return `${c.protocoloFilled?'':'<p class="note">Tu cliente lo empezó y todavía no lo termina.</p>'}${p?avisosProto(p).map(a=>`<p class="note"><b>${a}</b></p>`).join(''):''}<section class="panel stack"><h2>Orden del día</h2>${p?diaHTML(p):`<dl>${k('Iglesia',c.horarioIglesia)}${k('Recepción',c.horarioRecepcion)}</dl><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(c.protocolo||'No escribió el orden del evento.')}</p>`}</section>${ext?`<section class="panel"><dl>${ext}</dl></section>`:''}<button class="btn full" data-a="copiarDia">${IC.copy}Copiar para mi equipo</button>${pedir}${c.protocoloFilled?'<button class="link" data-a="abrirProto">Marcar como no contestado</button>':''}`;
 }
 function tFotos(c){
   const l=limSel(c),pre=[10,15,20,30,50];
@@ -813,6 +816,7 @@ const A={
   copiarDia:async()=>{const c=DB.get(S.code),p=c.proto;const t=`${nombre(c)} · ${c.tipoEvento}\n${cap(fLarga(c.fechaEvento))}\nIglesia: ${p&&p.sinMisa?'No hay misa':c.iglesiaTemplo||'—'}\nSalón: ${c.salonJardin||'—'}\n\n${p?textoProto(p):c.protocolo||''}${c.sorpresas||(p&&p.sorpresa==='si')?'\n\nSorpresas: '+(p?p.sorpresas+(p.secreto?' (el festejado no sabe)':''):c.sorpresas):''}`;toast(await copiar(t)?'Copiado. Pégalo en el grupo de tu equipo.':'No se pudo copiar')},
   lim:async d=>{const n=Math.max(1,Math.min(500,+d.n||20));const g=guardar(S.code,{key:'lim',set:{selLimit:n}});pintarMain();await g},
   reabrir:async()=>{if(await preguntar({titulo:'¿Dejar que cambie sus fotos?',texto:'Conserva las que ya eligió y podrá cambiarlas.',ok:'Sí, reabrir'})){const g=guardar(S.code,{set:{seleccionConfirmada:false,seleccionConfirmadaAt:0}});pintarMain();avisa(await g)}},
+  abrirProto:async()=>{const c=DB.get(S.code),p=c.proto&&c.proto.v===2?c.proto:null,vacio=p&&protoVacio(p,c);if(await preguntar({titulo:'¿Marcar como no contestado?',texto:vacio?'Está vacío. A tu cliente le vuelven a salir las 5 preguntas.':'A tu cliente le vuelven a salir las 5 preguntas, con lo que ya había contestado.',ok:'Sí, marcar'})){LS.del('fg:pd:'+c.code);const g=guardar(S.code,{key:'proto',set:vacio?{proto:null,protocolo:'',horarioIglesia:'',horarioRecepcion:'',sorpresas:'',canciones:'',tipoVideo:'',protocoloFilled:false}:{protocoloFilled:false}});pintar();avisa(await g)}},
   quitarInvi:async()=>{const c=DB.get(S.code);if(await preguntar({titulo:'¿Quitar la invitación digital?',texto:`Se restan ${money(c.invi.precio)} del contrato.${c.invi.estado==='enviado'?' Tu cliente ya mandó sus datos.':''}`,ok:'Quitar',peligro:true})){const g=guardar(S.code,{key:'invi',set:{invi:null}});pintar();avisa(await g)}},
   quitarAb:async d=>{const a=DB.get(S.code).anticipos[d.i];if(await preguntar({titulo:`¿Quitar el abono de ${money(a.monto)}?`,ok:'Quitar',peligro:true})){const g=guardar(S.code,{del:clon(a)});pintar();avisa(await g)}},
   entregar:async()=>{const s=saldo(DB.get(S.code));if(await preguntar({titulo:'¿Ya entregaste todo?',texto:(s?`Todavía debe ${money(s)}. `:'')+'Pasa a Entregados y tu cliente ve un mensaje de agradecimiento.',ok:'Sí, entregado'})){const g=guardar(S.code,{set:{entregado:true,entregadoAt:Date.now()}});ir('');avisa(await g)}},
