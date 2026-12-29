@@ -188,7 +188,7 @@ const CLAUSULAS = [
   'El horario fijado se respetará y en caso de tiempo extra en filmación se cobrará un excedente de $1,500.00 cada 60 min.',
   'En lugares descubiertos, en caso de lluvia, así mismo como fallas eléctricas, el contratante se dará por cumplido, sin tomar consideración el tiempo de las horas contratadas.',
   'Ambas partes renunciarán a cualquier fuero y domicilio de tribunales, apegándose a los jurídicos en esta ciudad.',
-  'El contratante se compromete a cubrir el 100% del pago total una semana antes del evento.',
+  'El contratante se compromete a cubrir el 100% del pago total a más tardar 2 días antes del evento.',
   'El contratante se obliga a dar toda la información y datos requeridos, así como un protocolo del evento; de no ser así, se deslinda la responsabilidad en cuanto a falta de fotógrafos y de video por falta de conocimiento de lo que está aconteciendo.',
   'Si la seguridad del personal se ve comprometida, el contrato (tiempo) se dará por terminado, siendo el mismo personal quien decida la gravedad.',
   'Por situaciones extraordinarias, desastres naturales y otra emergencia, se deslindan responsabilidades.'
@@ -242,7 +242,7 @@ function sheetHTML(c, ab, sa){
       <div class="s-anti"><table><tr><td style="font-weight:600;background:#f5f1e6">Anticipo</td><td style="font-weight:600;background:#f5f1e6">Fecha</td></tr>
       ${(c.anticipos||[]).map(a=>`<tr><td>${money(a.monto)}${a.nota?(' · '+esc(a.nota)):''}</td><td>${fmtDate(a.fecha)}</td></tr>`).join('')}
       </table></div>`:''}
-      <div style="font-size:9.5px;color:#666;margin-top:14px;line-height:1.5">Las firmas que enseguida aparecen declaran conformidad con las normas y cláusulas que se indican en la parte posterior de este contrato, así como el recibimiento de la copia correspondiente al contratante. El contrato deberá ser liquidado en su totalidad una semana antes del evento.</div>
+      <div style="font-size:9.5px;color:#666;margin-top:14px;line-height:1.5">Las firmas que enseguida aparecen declaran conformidad con las normas y cláusulas que se indican en la parte posterior de este contrato, así como el recibimiento de la copia correspondiente al contratante. El contrato deberá ser liquidado en su totalidad a más tardar 2 días antes del evento.</div>
       <div class="s-sign">
         <div class="sg">${c.firmaContratante?`<img class="sigimg" src="${c.firmaContratante}" alt="">`:''}<div class="ln"></div><div class="who">${esc(c.nombreContratante)||'Contratante'}</div><div>Nombre completo y firma</div></div>
         <div class="sg"><img class="sigimg" src="${FIRMA_PRESTADOR}" alt=""><div class="ln"></div><div class="who">Foto Estudio Graciela</div><div>Prestador del servicio</div></div>
@@ -340,6 +340,10 @@ const nomInvi=c=>INVI.paq[c.invi.paquete].n;
 const inviHTML=sel=>`<div class="pick inv" role="group" aria-label="Paquetes de invitación digital">${Object.keys(INVI.paq).map(k=>{const p=INVI.paq[k];return `<button type="button" data-inv="${k}" aria-pressed="${sel===k}"><span><strong>${p.n}</strong><small>${p.x.join('<br>')}</small></span><span class="pv num"><s><span class="vh">Antes </span>${money(p.normal)}</s><b>${money(precioInvi(k))}</b></span></button>`}).join('')}</div>`;
 const saldo=c=>Math.max(0,total(c)-abonado(c));
 const limSel=c=>Math.max(1,Number(c.selLimit)||20);
+/* ---------- Fecha límite: el contrato se liquida 2 días antes del evento ---------- */
+const DIAS_PAGO=2;
+const limitePago=c=>{const d=parseD(c.fechaEvento);if(d)d.setDate(d.getDate()-DIAS_PAGO);return d};
+const fechaPago=d=>`${DIA[d.getDay()]} ${d.getDate()} de ${MES[d.getMonth()]}`;
 const uid=()=>Math.random().toString(36).slice(2,10);
 const clon=o=>JSON.parse(JSON.stringify(o));
 const LS={get(k){try{const v=localStorage.getItem(k);return v?JSON.parse(v):null}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
@@ -694,9 +698,9 @@ function vInvi(m,c){
   $('form',m).onsubmit=async e=>{e.preventDefault();if(!k)return toast('Elige un paquete');const g=guardar(c.code,{key:'invi',set:{invi:nuevaInvi(k,c.invi)}});ir('detalle');avisa(await g);pintar()};
 }
 function tResumen(c){
-  const ab=abonado(c),tot=total(c),s=saldo(c),pc=tot?Math.min(100,ab/tot*100):0,f=fechas(c),lim=parseD(c.fechaEvento);
-  if(lim)lim.setDate(lim.getDate()-7);
-  return `<section class="panel stack"><div class="flex sp"><h2>Pagos</h2>${s>0?'':'<span class="tag ok">Pagado completo</span>'}</div><div class="money num"><div><span>Total</span><b>${money(tot)}</b></div><div><span>Abonado</span><b>${money(ab)}</b></div><div><span>Debe</span><b style="color:${s?'var(--acc-d)':'var(--ok)'}">${money(s)}</b></div></div><div class="bar ${s?'':'done'}"><i style="width:${pc}%"></i></div>${s&&lim&&!c.entregado?`<p class="sm mut">Debe quedar liquidado el ${lim.getDate()} de ${MES[lim.getMonth()]}, una semana antes.</p>`:''}${c.invi?`<p class="sm mut num">Foto y video ${money(c.costoTotal)} + invitación digital ${money(c.invi.precio)}</p>`:''}
+  const ab=abonado(c),tot=total(c),s=saldo(c),pc=tot?Math.min(100,ab/tot*100):0,f=fechas(c),lim=limitePago(c);
+  const dp=lim?Math.round((lim-parseD(today()))/864e5):0;
+  return `<section class="panel stack"><div class="flex sp"><h2>Pagos</h2>${s>0?'':'<span class="tag ok">Pagado completo</span>'}</div><div class="money num"><div><span>Total</span><b>${money(tot)}</b></div><div><span>Abonado</span><b>${money(ab)}</b></div><div><span>Debe</span><b style="color:${s?'var(--acc-d)':'var(--ok)'}">${money(s)}</b></div></div><div class="bar ${s?'':'done'}"><i style="width:${pc}%"></i></div>${s&&lim&&!c.entregado?`<p class="sm ${dp<0?'':'mut'}" ${dp<0?'style="color:var(--bad)"':''}>${dp<0?`Debía quedar liquidado el ${fechaPago(lim)}.`:`Debe quedar liquidado a más tardar el ${fechaPago(lim)}. ${dp===0?'Es hoy.':dp===1?'Falta 1 día.':`Faltan ${dp} días.`}`}</p>`:''}${c.invi?`<p class="sm mut num">Foto y video ${money(c.costoTotal)} + invitación digital ${money(c.invi.precio)}</p>`:''}
   <div>${(c.anticipos||[]).map((a,i)=>`<div class="ab"><b class="num">${money(a.monto)}${a.nota?` <span class="mut sm">${esc(a.nota)}</span>`:''}</b><span class="mut sm">${fCorta(a.fecha)}</span><button data-a="quitarAb" data-i="${i}" aria-label="Quitar abono de ${money(a.monto)}">${IC.trash}</button></div>`).join('')||'<p class="mut sm">Sin abonos todavía.</p>'}</div>
   ${s&&!c.entregado?`<form id="fAb" class="stack"><div class="row2"><label class="f">Nuevo abono<input type="number" id="abM" min="1" inputmode="decimal" placeholder="$"></label><label class="f">Fecha<input type="date" id="abF" value="${today()}"></label></div><button class="btn ink">Registrar abono</button></form>`:''}</section>
   ${sInvi(c)}
